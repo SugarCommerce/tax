@@ -20,7 +20,10 @@ namespace SugarCommerce\Tax;
  *    seller's own country.
  *  - REVERSE_CHARGE: no VAT on the invoice; the buyer accounts for it
  *    themselves. A business, with a VAT number the seller has checked, in
- *    another country than the seller's.
+ *    another country than the seller's -- an EU member state or the UK,
+ *    whose VAT rules these are. A business anywhere else, in a country the
+ *    seller charges a tax of its own in (a US state's sales tax,
+ *    Australia's GST), pays it like anybody else.
  *  - OUTSIDE: no VAT, because the seller does not charge it where the
  *    buyer is -- the rest of the world, or a country the seller has not
  *    registered in.
@@ -65,7 +68,7 @@ final class Supply {
 	 *                                     the seller has evidence of: a VAT
 	 *                                     number that was checked and found.
 	 * @param array<int, string> $charged  The countries the seller charges
-	 *                                     VAT in.
+	 *                                     tax in.
 	 *
 	 * @return string One of the constants.
 	 */
@@ -79,8 +82,8 @@ final class Supply {
 		}
 
 		// A business at home is charged like anybody else: reverse charge
-		// is for a supply across a border.
-		if ( $business && $buyer !== $seller ) {
+		// is for a supply across a border, and a rule of EU and UK VAT.
+		if ( $business && $buyer !== $seller && Rates::has( $buyer ) ) {
 			return self::REVERSE_CHARGE;
 		}
 

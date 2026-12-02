@@ -31,6 +31,9 @@ in sugarcommerce/money, whose rounding it uses.
 * A VAT number read however it was typed, checked against its country's
   format, and tied to the buyer's country (Greece's EL, Northern Ireland's XI)
 * Standard rate, reverse charge or outside the scope: one decision, one call
+* A table of the shop's own rates -- a country, or a state within one, a rate
+  and what the tax is called -- checked, and looked up in one order: the
+  buyer's state, their country, the built-in VAT rate, nothing
 * VIES asked only when you call it, and a register that is down never read as
   "not registered"
 
@@ -136,10 +139,53 @@ Supply::treatment( $buyer_country, $seller_country, $is_business, $countries_you
 ```
 
 `Supply::STANDARD` (the buyer's rate), `Supply::REVERSE_CHARGE` (a business
-in another country than yours: no VAT, and the invoice says so) or
+in another EU country or the UK than yours: no VAT, and the invoice says so) or
 `Supply::OUTSIDE` (a country you do not charge VAT in). Pass `$is_business`
 true only for a number you have evidence for -- one VIES confirmed. A number
 nobody checked is not evidence, and the buyer pays VAT.
+
+## Your own rates
+
+A shop that charges more than EU and UK VAT -- a US state's sales tax,
+Australia's GST, Canada's GST and HST -- keeps a table of its own, and a row
+for a country in Rates is that country's rate instead.
+
+```php
+use SugarCommerce\Tax\Table;
+
+$checked = Table::check( $rows_as_typed, $country_codes, fn( string $country ): array => $regions_of[ $country ] ?? [] );
+
+$checked['rows'];       // [ [ 'country' => 'US', 'state' => 'CA', 'rate' => 7.25, 'label' => 'Sales tax' ], … ]
+$checked['problems'];   // [ [ 'row' => 2, 'field' => 'state', 'code' => Table::UNKNOWN_STATE ], … ]
+
+Table::lookup( $checked['rows'], 'US', 'CA', Rates::all() );
+// [ 'rate' => 7.25, 'label' => 'Sales tax', 'country' => 'US', 'state' => 'CA', 'from' => 'state', 'vat' => false ]
+
+Table::charge( $checked['rows'], 'DE', '', Rates::all(), 'GB', true );
+// [ 'treatment' => 'reverse_charge', 'rate' => 0.0, … ]
+
+Table::needs_state( $checked['rows'], 'US' );   // true: ask which state
+```
+
+**Checking**: a country the caller knows, no state or one of that country's
+(matched in any case, kept as the caller's list has it), a rate from 0 to 100
+to no more than four places (what Totals honours: New York City's 8.875% is
+three), a label of 40 characters at most, and one row per country and state.
+Blank rows are dropped without a word; every other problem is a code by row
+and field (`no_country`, `unknown_country`, `unknown_state`, `no_rate`,
+`bad_rate`, `rate_too_fine`, `label_too_long`, `duplicate`) for the caller to
+word. Countries and regions are the caller's to supply -- sugarcommerce/geo's
+`Regions::for()` is the obvious one -- so this package needs neither.
+
+**Looking up**: the row for the buyer's state, then the row for their whole
+country, then the standard rate in `$vat` (the countries whose VAT you charge,
+country => percent), then nothing. A buyer in Texas, in a shop with a row for
+California alone, pays nothing.
+
+**Charging**: `charge()` is `lookup()` and then `Supply::treatment()`.
+The reverse charge is a rule of EU and UK VAT, so only a business in the EU or
+the UK is ever reverse charged -- whether its rate came from a row or the
+built-in table -- and a business in California pays sales tax.
 
 ## VIES
 
