@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<ruleset name="Tax">
+    <description>
+        PHP compatibility, and no runtime code interpreter. The formatting
+        rules live in phpcs-format.xml.dist.
+    </description>
+
+    <file>src</file>
+    <arg name="extensions" value="php"/>
+    <arg name="basepath" value="."/>
+    <arg name="colors"/>
+    <arg value="sp"/>
+
+    <rule ref="PHPCompatibility">
+        <!-- PHPCompatibility 2.x predates typed class constants (PHP 8.3) and
+             reads `const array NAME` in a trait as a constant named "array". -->
+        <exclude name="PHPCompatibility.Keywords.ForbiddenNames.arrayFound"/>
+    </rule>
+    <config name="testVersion" value="8.3-"/>
+
+    <!--
+        No runtime code interpreter, anywhere that ships. It is a construct
+        WordPress security scanners report on sight, and a plugin's vendor
+        directory does get scanned: by WordPress.org on submission, and by
+        security plugins on the live site. The sniff is only a warning by
+        default, and a warning does not fail CI.
+    -->
+    <rule ref="Squiz.PHP.Eval">
+        <type>error</type>
+    </rule>
+
+</ruleset>
