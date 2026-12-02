@@ -494,4 +494,20 @@ final class TableTest extends TestCase {
 		$this->assertSame( $tax, $order['amount_tax'] );
 		$this->assertSame( $inclusive ? $amount : $amount + $tax, $order['amount_total'] );
 	}
+
+	/**
+	 * A rate is the standard one, or a reduced one, against the country's
+	 * standard rate; nothing for a country outside the table or no rate.
+	 */
+	public function test_a_rate_is_standard_or_reduced(): void {
+		$this->assertSame( 'standard', Rates::type( 'FR', 20.0 ) );
+		$this->assertSame( 'standard', Rates::type( 'fr', 20.0 ) );
+		$this->assertSame( 'reduced', Rates::type( 'FR', 5.5 ) );
+		$this->assertSame( 'reduced', Rates::type( 'FR', 19.99 ) );
+		$this->assertSame( 'standard', Rates::type( 'DE', 19.0 ) );
+		$this->assertSame( 'reduced', Rates::type( 'DE', 7.0 ) );
+		$this->assertSame( 'standard', Rates::type( 'GB', 20.0 ) );
+		$this->assertSame( '', Rates::type( 'US', 7.25 ) );
+		$this->assertSame( '', Rates::type( 'FR', 0.0 ) );
+	}
 }

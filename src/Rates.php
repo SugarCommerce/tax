@@ -108,6 +108,34 @@ final class Rates {
 	}
 
 	/**
+	 * Whether a rate charged in a country is its standard rate or a reduced
+	 * one: the "rate type" an EU One Stop Shop return asks for beside each
+	 * rate (the Commission's Guide to the VAT One Stop Shop, Annex 3, boxes
+	 * 5.1 and 6.1).
+	 *
+	 * Measured against the standard rate in this table, which is dated
+	 * (self::AS_OF): a rate that changed since is read as reduced when it
+	 * is lower, and as standard when it is the same or higher.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $country Two letters, either case.
+	 * @param float  $rate    The rate charged, in percent.
+	 *
+	 * @return string `standard`, `reduced`, or '' for a country not in the
+	 *                table or a rate of nought.
+	 */
+	public static function type( string $country, float $rate ): string {
+		$standard = self::standard( $country );
+
+		if ( null === $standard || $rate <= 0 ) {
+			return '';
+		}
+
+		return $rate < $standard - 0.00001 ? 'reduced' : 'standard';
+	}
+
+	/**
 	 * Every country in the table, with its rate.
 	 *
 	 * @since 1.0.0

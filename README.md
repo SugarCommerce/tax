@@ -84,6 +84,7 @@ Rates::standard( 'US' );   // null -- not in the table
 Rates::eu();               // the 27 member states
 Rates::is_eu( 'GB' );      // false
 Rates::has( 'GB' );        // true: a country whose VAT rules these are
+Rates::type( 'FR', 5.5 );  // 'reduced' -- 'standard' at 20; '' outside the table
 Rates::AS_OF;              // '2026-12-03'
 Rates::SOURCES;            // where each was checked
 ```
@@ -100,6 +101,10 @@ depend on what is sold, and are for whoever knows the product.
 
 Which countries are in it does not date, and is what the reverse charge is
 decided by (Supply).
+
+`type()` is the "rate type" an EU One Stop Shop return asks beside each rate
+(the Commission's Guide to the VAT One Stop Shop, Annex 3: boxes 5.1 standard
+and 6.1 reduced): a rate below the country's standard rate here is reduced.
 
 ## Working out an order
 
