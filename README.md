@@ -22,6 +22,7 @@ in sugarcommerce/money, whose rounding it uses.
 ## Features
 
 * The standard VAT rate in each of the EU's 27 member states and the UK, dated
+  and sourced, as rows to import -- never a rate charged by default
 * Tax added to prices that exclude it, or found inside prices that include it,
   in integers and rounded half up
 * A percentage or fixed discount worked out once on the order and spread over
@@ -33,7 +34,7 @@ in sugarcommerce/money, whose rounding it uses.
 * Standard rate, reverse charge or outside the scope: one decision, one call
 * A table of the shop's own rates -- a country, or a state within one, a rate
   and what the tax is called -- checked, and looked up in one order: the
-  buyer's state, their country, the built-in VAT rate, nothing
+  buyer's state, their country, nothing
 * VIES asked only when you call it, and a register that is down never read as
   "not registered"
 
@@ -46,18 +47,21 @@ composer require sugarcommerce/tax
 ## Quick start
 
 ```php
-use SugarCommerce\Tax\Rates;
-use SugarCommerce\Tax\Supply;
+use SugarCommerce\Tax\Table;
 use SugarCommerce\Tax\Totals;
-use SugarCommerce\Tax\VatNumber;
 
-$treatment = Supply::treatment( 'FR', 'IE', false, array_keys( Rates::all() ) );   // 'standard'
-$rate      = Supply::STANDARD === $treatment ? Rates::standard( 'FR' ) : 0;       // 20.0
+// The shop's own rates, from wherever it keeps them.
+$rows = [
+	[ 'id' => 7, 'country' => 'FR', 'state' => '', 'rate' => 20.0, 'label' => 'VAT' ],
+];
+
+$charge = Table::charge( $rows, 'FR', '', 'IE', false );
+// [ 'treatment' => 'standard', 'id' => 7, 'rate' => 20.0, 'label' => 'VAT', … ]
 
 $totals = Totals::calculate(
 	[
-		'ebook'  => [ 'amount' => 1200, 'rate' => $rate ],
-		'course' => [ 'amount' => 4800, 'rate' => $rate ],
+		'ebook'  => [ 'amount' => 1200, 'rate' => $charge['rate'] ],
+		'course' => [ 'amount' => 4800, 'rate' => $charge['rate'] ],
 	],
 	[ 'percent' => 10 ],
 	true // the prices include VAT
@@ -71,23 +75,31 @@ $totals['lines']['ebook'];    // its own four figures, which add up to the order
 $totals['rates']['20'];       // [ 'rate' => 20.0, 'net' => 4500, 'tax' => 900 ]
 ```
 
-## Rates
+## EU and UK rates, to import
 
 ```php
+Rates::rows();             // [ [ 'country' => 'AT', 'state' => '', 'rate' => 20.0, 'label' => 'VAT' ], … 'GB' ]
 Rates::standard( 'FI' );   // 25.5
-Rates::standard( 'US' );   // null -- not in the table, which is not a rate of nought
-Rates::all();              // [ 'AT' => 20.0, … 'GB' => 20.0 ]
+Rates::standard( 'US' );   // null -- not in the table
 Rates::eu();               // the 27 member states
 Rates::is_eu( 'GB' );      // false
-Rates::AS_OF;              // '2026-01-01'
+Rates::has( 'GB' );        // true: a country whose VAT rules these are
+Rates::AS_OF;              // '2026-12-03'
+Rates::SOURCES;            // where each was checked
 ```
 
-Standard rates only. A digital sale is taxed at the buyer's country's
-standard rate unless the product has a reduced one there -- e-books and
-e-newspapers in most member states -- and which products those are is for
-whoever knows the product. Rates change (Estonia, Finland, Romania and
-Slovakia all did in 2024-25), so the table is dated, and a plugin should let
-its owner correct a rate rather than wait for a release.
+Standard rates only, and **never a default**: nothing here charges a rate
+from this list. A shop imports it once as rows of its own, and its owner
+checks them -- rates change (Estonia, Finland, Romania and Slovakia all did in
+2024-25), and a rate somebody else typed is not one to charge without looking.
+Each was checked on `AS_OF` against the European Commission's "VAT rules and
+rates" table on Your Europe (the member states' own figures, from the Taxes
+in Europe Database) and HMRC's "VAT rates" on GOV.UK -- `SOURCES` has the
+links. Reduced rates -- e-books and e-newspapers in most member states --
+depend on what is sold, and are for whoever knows the product.
+
+Which countries are in it does not date, and is what the reverse charge is
+decided by (Supply).
 
 ## Working out an order
 
@@ -146,9 +158,11 @@ nobody checked is not evidence, and the buyer pays VAT.
 
 ## Your own rates
 
-A shop that charges more than EU and UK VAT -- a US state's sales tax,
-Australia's GST, Canada's GST and HST -- keeps a table of its own, and a row
-for a country in Rates is that country's rate instead.
+Every rate a shop charges is a row of its own: EU VAT imported from Rates
+and corrected, a US state's sales tax, Australia's GST, Canada's GST and HST.
+Each row has the caller's `id` (a database row's), carried through to what
+`lookup()` and `charge()` return, so an order can say which rate it was
+charged.
 
 ```php
 use SugarCommerce\Tax\Table;
@@ -158,11 +172,11 @@ $checked = Table::check( $rows_as_typed, $country_codes, fn( string $country ): 
 $checked['rows'];       // [ [ 'country' => 'US', 'state' => 'CA', 'rate' => 7.25, 'label' => 'Sales tax' ], … ]
 $checked['problems'];   // [ [ 'row' => 2, 'field' => 'state', 'code' => Table::UNKNOWN_STATE ], … ]
 
-Table::lookup( $checked['rows'], 'US', 'CA', Rates::all() );
-// [ 'rate' => 7.25, 'label' => 'Sales tax', 'country' => 'US', 'state' => 'CA', 'from' => 'state', 'vat' => false ]
+Table::lookup( $checked['rows'], 'US', 'CA' );
+// [ 'id' => 12, 'rate' => 7.25, 'label' => 'Sales tax', 'country' => 'US', 'state' => 'CA', 'from' => 'state', 'vat' => false ]
 
-Table::charge( $checked['rows'], 'DE', '', Rates::all(), 'GB', true );
-// [ 'treatment' => 'reverse_charge', 'rate' => 0.0, … ]
+Table::charge( $checked['rows'], 'DE', '', 'GB', true );
+// [ 'treatment' => 'reverse_charge', 'id' => 14, 'rate' => 0.0, … ]
 
 Table::needs_state( $checked['rows'], 'US' );   // true: ask which state
 ```
@@ -178,14 +192,14 @@ word. Countries and regions are the caller's to supply -- sugarcommerce/geo's
 `Regions::for()` is the obvious one -- so this package needs neither.
 
 **Looking up**: the row for the buyer's state, then the row for their whole
-country, then the standard rate in `$vat` (the countries whose VAT you charge,
-country => percent), then nothing. A buyer in Texas, in a shop with a row for
-California alone, pays nothing.
+country, then nothing. A buyer in Texas, in a shop with a row for California
+alone, pays nothing; so does a buyer in Italy, in a shop with no row for
+Italy.
 
 **Charging**: `charge()` is `lookup()` and then `Supply::treatment()`.
 The reverse charge is a rule of EU and UK VAT, so only a business in the EU or
-the UK is ever reverse charged -- whether its rate came from a row or the
-built-in table -- and a business in California pays sales tax.
+the UK is ever reverse charged, and a business in California pays sales tax.
+The row that would have applied is still named (`id`).
 
 ## VIES
 

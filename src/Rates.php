@@ -13,33 +13,49 @@ declare( strict_types=1 );
 namespace SugarCommerce\Tax;
 
 /**
- * The standard VAT rate in each EU member state and the UK.
+ * The standard VAT rate in each EU member state and the UK: a list to
+ * import from, and the list of whose VAT rules these are.
  *
- * A digital sale to a consumer is taxed where the buyer is, at that
- * country's standard rate: an ebook bought from Dublin by somebody in
- * Lyon is French VAT at 20%, not Irish at 23%. That is the rule this table
- * exists for, so it holds standard rates and nothing else. Reduced rates
- * (e-books and e-newspapers in most member states) depend on what is being
- * sold, change more often, and are left to whoever knows the product: a
- * caller with a better rate for a line uses it.
+ * **Not a default.** Nothing in this package charges a rate from here:
+ * Table looks only at the rows a shop keeps. A shop that sells into Europe
+ * imports these once (rows()) as rows of its own, which its owner then
+ * checks, corrects and keeps -- rates change (Estonia, Finland, Romania
+ * and Slovakia all raised theirs in 2024-25), and a rate somebody else
+ * typed is not one a business should charge without looking at it.
  *
- * Rates change -- Estonia, Finland, Romania and Slovakia all raised theirs
- * between 2024 and 2025 -- so the table says when it was right (AS_OF),
- * and a plugin lets a shop owner correct one without waiting for a
- * release. The country codes are ISO 3166 (Greece is GR, not the EL its
- * VAT numbers start with; see VatNumber).
+ * **Where they come from**: checked on AS_OF against SOURCES -- the
+ * European Commission's "VAT rules and rates" table on Your Europe, whose
+ * figures are the member states' own (the Taxes in Europe Database), and
+ * HMRC's "VAT rates" on GOV.UK.
+ *
+ * **Who is in it** (has(), eu(), is_eu()) is a different matter, and does
+ * not date: a business in one of these countries, with a VAT number the
+ * seller checked, is reverse charged (Supply).
+ *
+ * The country codes are ISO 3166 (Greece is GR, not the EL its VAT numbers
+ * start with; see VatNumber).
  *
  * @since 1.0.0
  */
 final class Rates {
 
 	/**
-	 * The day the table was last checked against the European Commission's
-	 * and HMRC's published rates.
+	 * The day the table was last checked against SOURCES.
 	 *
 	 * @since 1.0.0
 	 */
-	public const string AS_OF = '2026-01-01';
+	public const string AS_OF = '2026-12-03';
+
+	/**
+	 * Where each rate was checked: the Commission's table for the EU (last
+	 * checked by the Commission on 13 July 2026) and HMRC's for the UK.
+	 *
+	 * @since 1.0.0
+	 */
+	public const array SOURCES = [
+		'EU' => 'https://europa.eu/youreurope/business/taxation/vat/vat-rules-rates/index_en.htm',
+		'GB' => 'https://www.gov.uk/vat-rates',
+	];
 
 	/**
 	 * Standard rates, percent: country => rate.
@@ -103,7 +119,32 @@ final class Rates {
 	}
 
 	/**
-	 * Whether a country is in the table.
+	 * The table as rows to import: each country, its whole, its rate, and
+	 * the name of the tax -- "VAT", in English, for the caller to put in
+	 * its own words.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @return array<int, array{country: string, state: string, rate: float, label: string}>
+	 *         EU-27 then GB.
+	 */
+	public static function rows(): array {
+		$rows = [];
+
+		foreach ( self::STANDARD as $country => $rate ) {
+			$rows[] = [
+				'country' => $country,
+				'state'   => '',
+				'rate'    => $rate,
+				'label'   => 'VAT',
+			];
+		}
+
+		return $rows;
+	}
+
+	/**
+	 * Whether a country is in the table: an EU member state or the UK.
 	 *
 	 * @since 1.0.0
 	 *

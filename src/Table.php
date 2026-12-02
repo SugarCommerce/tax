@@ -16,31 +16,32 @@ use SugarCommerce\Tax\Traits\Table\Checks;
 
 /**
  * The rates a shop owner keeps: each a country, a state or region within it
- * or none for the whole country, a rate and what the tax is called.
+ * or none for the whole country, a rate, what the tax is called -- and the
+ * caller's id for it, so an order can say which rate it was charged.
  *
- *     [ 'country' => 'US', 'state' => 'CA', 'rate' => 7.25, 'label' => 'Sales tax' ]
- *     [ 'country' => 'AU', 'state' => '',   'rate' => 10.0, 'label' => 'GST' ]
- *     [ 'country' => 'DE', 'state' => '',   'rate' => 19.0, 'label' => '' ]
+ *     [ 'id' => 12, 'country' => 'US', 'state' => 'CA', 'rate' => 7.25, 'label' => 'Sales tax' ]
+ *     [ 'id' => 13, 'country' => 'AU', 'state' => '',   'rate' => 10.0, 'label' => 'GST' ]
+ *     [ 'id' => 14, 'country' => 'DE', 'state' => '',   'rate' => 19.0, 'label' => 'VAT' ]
  *
- * One table for everything a shop charges that is not in Rates, and for
- * anything in Rates it disagrees with: a row for Germany is Germany's rate,
- * whatever the built-in table says.
+ * These are the only rates there are. A shop charges tax where it has a
+ * row and nowhere else: nothing here falls back on Rates, which is a dated
+ * list to import from (Rates::rows()), never a default.
  *
  * **Which rate** a buyer pays is looked up in one order (lookup()): a row
  * for their country and state, then a row for their whole country, then
- * the standard VAT rate for a country whose VAT the shop charges, then
  * none. A buyer in Texas, in a shop with a row for California alone, pays
  * nothing; give the United States a row of its own and Texas pays that.
  *
  * **The reverse charge** is VAT's, and only VAT's: a business in the EU or
- * the UK with a VAT number the shop checked pays none, whether the rate came
- * from a row or the built-in table, and a business anywhere else pays what
- * a consumer does (charge(), Supply).
+ * the UK with a VAT number the shop checked pays none (Rates::has() is the
+ * membership list), and a business anywhere else pays what a consumer does
+ * (charge(), Supply).
  *
  * **What a row may be** is check()'s to say, against the countries and the
  * regions the caller knows -- sugarcommerce/geo's, in a WordPress plugin;
  * this package needs neither. What is wrong comes back as codes, by row and
- * field, for the caller to word.
+ * field, for the caller to word. The id is the caller's -- a database
+ * row's -- and only carried along.
  *
  * @since 1.0.0
  */
@@ -138,13 +139,6 @@ final class Table {
 	public const string FROM_COUNTRY = 'country';
 
 	/**
-	 * The built-in standard VAT rate.
-	 *
-	 * @since 1.0.0
-	 */
-	public const string FROM_VAT = 'vat';
-
-	/**
 	 * The row for a buyer: their state's, else their whole country's.
 	 *
 	 * @since 1.0.0
@@ -154,7 +148,7 @@ final class Table {
 	 * @param string                           $state   Their state or region; empty
 	 *                                                  for none.
 	 *
-	 * @return array{country: string, state: string, rate: float, label: string}|null
+	 * @return array{id: int|string, country: string, state: string, rate: float, label: string}|null
 	 */
 	public static function find( array $rows, string $country, string $state = '' ): ?array {
 		$country = strtoupper( trim( $country ) );
@@ -187,52 +181,35 @@ final class Table {
 	/**
 	 * The rate a buyer pays, and where it came from.
 	 *
-	 * Their state's row, then their country's row, then the standard VAT
-	 * rate where the shop charges VAT in their country, then nothing.
+	 * Their state's row, then their country's row, then nothing.
 	 *
 	 * @since 1.0.0
 	 *
 	 * @param array<int, array<string, mixed>> $rows    Checked rows.
 	 * @param string                           $country Two letters.
 	 * @param string                           $state   Their state or region, or ''.
-	 * @param array<string, float|int>         $vat     The standard rates of the
-	 *                                                  countries whose VAT the shop
-	 *                                                  charges: country => percent.
 	 *
-	 * @return array{rate: float, label: string, country: string, state: string, from: string, vat: bool}|null
-	 *         `state` is the row's: empty unless the rate is a state's.
-	 *         `label` is the row's, which may be empty, and empty for the
-	 *         built-in VAT rate. `vat` is whether the country is one whose
-	 *         VAT rules apply -- the EU's and the UK's. Null for a buyer who
-	 *         pays none.
+	 * @return array{id: int|string, rate: float, label: string, country: string, state: string, from: string, vat: bool}|null
+	 *         `id` is the row's. `state` is the row's: empty unless the
+	 *         rate is a state's. `vat` is whether the country is one whose
+	 *         VAT rules apply -- the EU's and the UK's. Null for a buyer
+	 *         who pays none.
 	 */
-	public static function lookup( array $rows, string $country, string $state, array $vat ): ?array {
+	public static function lookup( array $rows, string $country, string $state = '' ): ?array {
 		$country = strtoupper( trim( $country ) );
 		$row     = self::find( $rows, $country, $state );
 
-		if ( null !== $row ) {
-			return [
-				'rate'    => $row['rate'],
-				'label'   => $row['label'],
-				'country' => $country,
-				'state'   => $row['state'],
-				'from'    => '' !== $row['state'] ? self::FROM_STATE : self::FROM_COUNTRY,
-				'vat'     => Rates::has( $country ),
-			];
-		}
-
-		$vat = array_change_key_case( $vat, CASE_UPPER );
-
-		if ( '' === $country || ! isset( $vat[ $country ] ) || ! is_numeric( $vat[ $country ] ) ) {
+		if ( null === $row ) {
 			return null;
 		}
 
 		return [
-			'rate'    => self::bounded( (float) $vat[ $country ] ),
-			'label'   => '',
+			'id'      => $row['id'],
+			'rate'    => $row['rate'],
+			'label'   => $row['label'],
 			'country' => $country,
-			'state'   => '',
-			'from'    => self::FROM_VAT,
+			'state'   => $row['state'],
+			'from'    => '' !== $row['state'] ? self::FROM_STATE : self::FROM_COUNTRY,
 			'vat'     => Rates::has( $country ),
 		];
 	}
@@ -250,21 +227,23 @@ final class Table {
 	 * @param array<int, array<string, mixed>> $rows     Checked rows.
 	 * @param string                           $country  The buyer's, two letters.
 	 * @param string                           $state    The buyer's state, or ''.
-	 * @param array<string, float|int>         $vat      As lookup().
 	 * @param string                           $seller   The shop's country.
 	 * @param bool                             $business Whether the buyer is a
 	 *                                                   business the shop has
 	 *                                                   evidence of.
 	 *
-	 * @return array{treatment: string, rate: float, label: string, state: string, from: string, vat: bool}
-	 *         `from` is empty, and `rate` nought, outside.
+	 * @return array{treatment: string, id: int|string, rate: float, label: string, state: string, from: string, vat: bool}
+	 *         `id` is the row's that applied, also when a reverse charge
+	 *         made the rate nought. `from` and `id` are empty, and `rate`
+	 *         nought, outside.
 	 */
-	public static function charge( array $rows, string $country, string $state, array $vat, string $seller, bool $business ): array {
-		$found = self::lookup( $rows, $country, $state, $vat );
+	public static function charge( array $rows, string $country, string $state, string $seller, bool $business ): array {
+		$found = self::lookup( $rows, $country, $state );
 
 		if ( null === $found ) {
 			return [
 				'treatment' => Supply::OUTSIDE,
+				'id'        => '',
 				'rate'      => 0.0,
 				'label'     => '',
 				'state'     => '',
@@ -277,6 +256,7 @@ final class Table {
 
 		return [
 			'treatment' => $treatment,
+			'id'        => $found['id'],
 			'rate'      => Supply::STANDARD === $treatment ? $found['rate'] : 0.0,
 			'label'     => $found['label'],
 			'state'     => $found['state'],
@@ -341,10 +321,13 @@ final class Table {
 	 *
 	 * @param array<string, mixed> $row A checked row.
 	 *
-	 * @return array{country: string, state: string, rate: float, label: string}
+	 * @return array{id: int|string, country: string, state: string, rate: float, label: string}
 	 */
 	private static function shaped( array $row ): array {
+		$id = $row['id'] ?? '';
+
 		return [
+			'id'      => is_int( $id ) || is_string( $id ) ? $id : '',
 			'country' => strtoupper( (string) ( $row['country'] ?? '' ) ),
 			'state'   => (string) ( $row['state'] ?? '' ),
 			'rate'    => self::bounded( is_numeric( $row['rate'] ?? null ) ? (float) $row['rate'] : 0.0 ),

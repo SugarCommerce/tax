@@ -23,23 +23,28 @@ trait Checks {
 
 	/**
 	 * One row as it was typed, tidied: the country in capitals, the state
-	 * trimmed, the rate as a number in a string ("7,25 %" is "7.25") and
-	 * the label trimmed.
+	 * trimmed, the rate as a number in a string ("7,25 %" is "7.25"), the
+	 * label trimmed, and its id -- the caller's, a database row's -- kept
+	 * as it came: a whole number as an int, anything else as a string, and
+	 * nought or '' for a row not saved yet.
 	 *
 	 * Nothing is checked here and nothing is dropped, so a row that is
 	 * wrong is still there for check() to say what is wrong with it.
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param mixed $row `country`, `state`, `rate`, `label`; any missing.
+	 * @param mixed $row `id`, `country`, `state`, `rate`, `label`; any missing.
 	 *
-	 * @return array{country: string, state: string, rate: string, label: string}
+	 * @return array{id: int|string, country: string, state: string, rate: string, label: string}
 	 */
 	public static function tidy( mixed $row ): array {
 		$row  = is_array( $row ) ? $row : [];
 		$rate = is_scalar( $row['rate'] ?? null ) ? (string) $row['rate'] : '';
 
+		$id   = is_scalar( $row['id'] ?? null ) ? trim( (string) $row['id'] ) : '';
+
 		return [
+			'id'      => ctype_digit( $id ) ? (int) $id : $id,
 			'country' => strtoupper( trim( is_scalar( $row['country'] ?? null ) ? (string) $row['country'] : '' ) ),
 			'state'   => trim( is_scalar( $row['state'] ?? null ) ? (string) $row['state'] : '' ),
 			'rate'    => str_replace( [ ',', '%', ' ' ], [ '.', '', '' ], trim( $rate ) ),
@@ -48,11 +53,12 @@ trait Checks {
 	}
 
 	/**
-	 * Whether a tidied row is blank: an "Add a rate" pressed and left.
+	 * Whether a tidied row is blank: an "Add a rate" pressed and left. Its
+	 * id alone does not count.
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param array{country: string, state: string, rate: string, label: string} $row From tidy().
+	 * @param array{id: int|string, country: string, state: string, rate: string, label: string} $row From tidy().
 	 *
 	 * @return bool
 	 */
@@ -81,7 +87,7 @@ trait Checks {
 	 *                                                  empty for a country with none.
 	 *
 	 * @return array{
-	 *     rows: array<int, array{country: string, state: string, rate: float, label: string}>,
+	 *     rows: array<int, array{id: int|string, country: string, state: string, rate: float, label: string}>,
 	 *     problems: array<int, array{row: int, field: string, code: string}>
 	 * } `row` counts from 0 over the rows given, blank ones included, so
 	 *   it is the row the owner sees.
@@ -147,6 +153,7 @@ trait Checks {
 
 			$seen[ $key ] = true;
 			$clean[]      = [
+				'id'      => $row['id'],
 				'country' => $row['country'],
 				'state'   => $row['state'],
 				'rate'    => (float) $rate,
