@@ -37,6 +37,9 @@ in sugarcommerce/money, whose rounding it uses.
   buyer's state, their country, nothing
 * VIES asked only when you call it, and a register that is down never read as
   "not registered"
+* A period's tax laid out as the returns ask for it -- the EU One Stop Shop
+  return, the EC Sales List, the UK's boxes 1 and 6, tax by rate -- from rows
+  you counted, each refund put in the period it belongs to
 
 ## Installation
 
@@ -205,6 +208,66 @@ Italy.
 The reverse charge is a rule of EU and UK VAT, so only a business in the EU or
 the UK is ever reverse charged, and a business in California pays sales tax.
 The row that would have applied is still named (`id`).
+
+## Returns
+
+```php
+use SugarCommerce\Tax\Returns;
+
+// What your orders hold for the period, counted by you: one row per
+// currency, place and rate, every key optional.
+$rows = [
+	[ 'currency' => 'EUR', 'country' => 'FR', 'rate_id' => 7, 'rate' => 20.0, 'orders' => 2, 'taxable' => 13000, 'tax' => 2600 ],
+	[ 'currency' => 'EUR', 'country' => 'NL', 'rate' => 0.0, 'orders' => 1, 'taxable' => 8264, 'tax' => 1736 ],   // rate not recorded
+	[ 'currency' => 'EUR', 'country' => 'DE', 'reverse_charge' => true, 'vat_number' => 'DE123456789', 'orders' => 1, 'taxable' => 20000 ],
+	[ 'currency' => 'EUR', 'country' => 'FR', 'rate' => 20.0, 'placed' => '2026-06-15 10:00:00', 'refunds' => 1, 'refunded_taxable' => 5000, 'refunded_tax' => 1000 ],
+];
+
+// The third quarter in Dublin, as UTC moments.
+$start = '2026-06-30 23:00:00';
+$end   = '2026-09-30 23:00:00';
+$zone  = new DateTimeZone( 'Europe/Dublin' );
+
+Returns::oss( $rows, 'IE', $start, $end, $zone );
+// [ [ 'section' => 'supplies', 'period' => 'Q3.2026', 'country' => 'FR', 'rate_type' => 'standard', 'rate' => 20.0, 'taxable' => 13000, 'vat' => 2600, 'currency' => 'EUR', 'derived' => false ],
+//   [ … 'NL', 'standard', 21.0, 8264, 1736, 'EUR', 'derived' => true ],
+//   [ 'section' => 'correction', 'period' => 'Q2.2026', 'country' => 'FR', 'vat' => -1000, … ] ]
+
+Returns::ec_sales_list( $rows, 'IE', $start, $end, $zone );   // [ [ 'section' => 'supplies', … 'prefix' => 'DE', 'number' => '123456789', 'value' => 20000, 'orders' => 1 ] ]
+Returns::uk_vat( $rows, [ 'GBP' => 4000, 'EUR' => 39764 ] );  // box 1 and box 6, pounds first; other currencies apart
+Returns::by_rate( $rows );                                    // summed by currency, country, state, rate and reverse charge
+Returns::period( $start, $end, $zone );                       // 'Q3.2026'; a month is '2026-07-01 – 2026-07-31'
+Returns::quarter( '2026-09-30 23:30:00', $zone );              // 'Q4.2026': the seller's quarter
+```
+
+**A row** is one currency, country (and `state`), rate and treatment's
+sales and refunds in the period, summed: `orders`, `taxable`, `tax`,
+`refunds`, `refunded_taxable`, `refunded_tax` in minor units, `rate` in
+percent (0 when not recorded), the caller's `rate_id`, `reverse_charge`,
+the buyer's `vat_number`. Count a sale in the period its order was placed
+and a refund in the period it was made; a refund of a sale placed before the
+period goes in a row of its own with `placed`, that sale's UTC moment.
+
+* **OSS** (the Commission's Guide, Annex 3): each Member State of
+  consumption and rate, standard or reduced, taxable amount and VAT. The
+  seller's own state is left off under the Union scheme (a seller in the EU),
+  and so are reverse-charged and zero-rated sales and Britain. A refund of
+  an earlier period's sale is a correction to that period's quarter, VAT
+  only.
+* **EC Sales List**: reverse-charged sales to businesses in other member
+  states, one row per customer's VAT number however it was typed; a refund
+  of an earlier period's sale an `adjustment` naming that period.
+* **UK boxes 1 and 6** (VAT Notice 700/12): box 1 is the VAT on sales to the
+  UK less every refund made in the period, whenever its sale was; box 6 is
+  every sale without its VAT, taxed or not, which tax rows cannot know -- so
+  you pass it, by currency.
+* **Every currency is apart**, to convert at the rate each return names.
+* **A rate not recorded** (somebody else's tax engine) is the tax over the
+  taxable amount to one place, and the row says `derived`. Pass a sixth
+  argument to `oss()`, `fn( int $taxable, int $tax, string $country ): float`,
+  to work it out your way -- snapping to your own rates, say.
+* **Quarters are the seller's**: pass the shop's `DateTimeZone` (UTC when
+  none); moments come in as UTC.
 
 ## VIES
 
