@@ -12,6 +12,8 @@ declare( strict_types=1 );
 
 namespace SugarCommerce\Tax\Traits\Returns;
 
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- An exception's message is for a log or the code that catches it, never printed as HTML.
+
 use DateTimeImmutable;
 use DateTimeZone;
 use Exception;
