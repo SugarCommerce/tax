@@ -174,6 +174,7 @@ trait Checks {
 	 * @param string                    $state   As typed.
 	 *
 	 * @return string|null
+	 * @since 1.0.0
 	 */
 	private static function region( array $regions, string $state ): ?string {
 		foreach ( array_keys( $regions ) as $code ) {
@@ -192,6 +193,7 @@ trait Checks {
 	 * @param string $rate From tidy().
 	 *
 	 * @return float|string The rate, or a problem code.
+	 * @since 1.0.0
 	 */
 	private static function rate( string $rate ): float|string {
 		if ( '' === $rate ) {

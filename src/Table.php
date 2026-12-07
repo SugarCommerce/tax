@@ -322,6 +322,7 @@ final class Table {
 	 * @param array<string, mixed> $row A checked row.
 	 *
 	 * @return array{id: int|string, country: string, state: string, rate: float, label: string}
+	 * @since 1.0.0
 	 */
 	private static function shaped( array $row ): array {
 		$id = $row['id'] ?? '';
@@ -341,6 +342,7 @@ final class Table {
 	 * @param float $rate Percent.
 	 *
 	 * @return float
+	 * @since 1.0.0
 	 */
 	private static function bounded( float $rate ): float {
 		return max( 0.0, min( 100.0, $rate ) );
