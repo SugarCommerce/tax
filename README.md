@@ -290,6 +290,10 @@ $json ): ?array{code, body}`, to send the request your own way.
 
 ## Requirements
 
-* PHP 8.3+
+* PHP 8.3 or later
+* WordPress 7.2 or later, for `Vies::check()` without a sender of your own
 * sugarcommerce/money
-* WordPress, for `Vies::check()` without a sender of your own
+
+## License
+
+GPL-2.0-or-later
