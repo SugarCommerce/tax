@@ -1,6 +1,6 @@
 {
     "name": "sugarcommerce/tax",
-    "description": "EU and UK VAT for digital sales in WordPress: the standard rate in each country, tax added to a price or found inside one, a discount and the tax spread over the lines without losing a penny, VAT numbers checked for shape and, when asked, with the EU's VIES service.",
+    "description": "EU and UK VAT for WordPress shops: rates, totals and VAT numbers.",
     "homepage": "https://github.com/SugarCommerce/tax",
     "type": "library",
     "license": "GPL-2.0-or-later",
